@@ -66,6 +66,16 @@ GEMINI_API_KEY=your_key_here
 
 ## Run
 
+### Web UI (easiest)
+
+```bash
+python ui.py
+```
+
+Then open <http://localhost:8000>. Type a question and watch each step (thought, tool call, observation, answer, sources) stream in live; saved notes show at the bottom.
+
+### Command line
+
 ```bash
 python main.py "What are the latest developments in small language models?"
 ```
@@ -104,6 +114,7 @@ Saved notes appear in `notes/` (git-ignored).
 research-assistant-mcp/
 ├── mcp_server.py      # MCP server exposing the 3 tools
 ├── main.py            # ReAct agent + MCP client, provider-switchable
+├── ui.py / ui.html    # optional local web UI (streams the agent's steps)
 ├── requirements.txt
 ├── .env.example
 ├── .gitignore

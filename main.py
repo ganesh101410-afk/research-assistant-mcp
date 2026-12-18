@@ -162,7 +162,10 @@ def describe_tools(tools) -> str:
 # --------------------------------------------------------------------------
 # 3. The ReAct loop
 # --------------------------------------------------------------------------
-async def run_agent(question: str) -> None:
+async def run_agent(question: str):
+    """The ReAct loop, written as an async generator that yields events:
+    {"type": "tools" | "thought" | "action" | "observation" | "answer" | "error", ...}
+    The CLI below prints them; ui.py streams them to the browser."""
     llm = get_llm()
 
     # Launch the MCP server as a subprocess and talk to it over stdio.
@@ -177,15 +180,15 @@ async def run_agent(question: str) -> None:
 
             # Discovery: ask the server what tools it offers.
             tools = (await session.list_tools()).tools
-            print(f"Connected to MCP server. Tools: {', '.join(t.name for t in tools)}\n")
+            yield {"type": "tools", "tools": [t.name for t in tools]}
 
             system = SYSTEM_PROMPT.format(tools=describe_tools(tools))
             messages = [{"role": "user", "content": question}]
             saved_note = False
 
             for step in range(1, MAX_STEPS + 1):
-                # REASON: ask the LLM what to do next.
-                raw = llm.complete(system, messages)
+                # REASON: ask the LLM what to do next (in a thread: the call blocks).
+                raw = await asyncio.to_thread(llm.complete, system, messages)
                 messages.append({"role": "assistant", "content": raw})
                 try:
                     decision = json.loads(raw)
@@ -193,18 +196,18 @@ async def run_agent(question: str) -> None:
                     messages.append({"role": "user", "content": "Reply with valid JSON only."})
                     continue
 
-                print(f"[Step {step}] Thought: {decision.get('thought', '')}")
+                yield {"type": "thought", "step": step, "text": decision.get("thought", "")}
 
                 # FINISH: the LLM gave its answer.
                 if "final_answer" in decision:
                     if not saved_note:  # enforce the workflow: notes before answer
                         messages.append({"role": "user", "content": "Call save_note before finishing."})
                         continue
-                    print("\n=== Answer ===")
-                    print(decision["final_answer"])
-                    print("\n=== Sources ===")
-                    for url in decision.get("sources", []):
-                        print(f"- {url}")
+                    yield {
+                        "type": "answer",
+                        "text": decision["final_answer"],
+                        "sources": decision.get("sources", []),
+                    }
                     return
 
                 # ACT: call the chosen tool through MCP.
@@ -213,23 +216,42 @@ async def run_agent(question: str) -> None:
                 if name not in {t.name for t in tools}:
                     observation = f"Unknown tool '{name}'. Choose from: {[t.name for t in tools]}"
                 else:
-                    print(f"          Action: {name}({json.dumps(args)[:100]})")
+                    yield {"type": "action", "name": name, "args": args}
                     result = await session.call_tool(name, args)
                     observation = "\n".join(c.text for c in result.content if hasattr(c, "text"))
                     saved_note = saved_note or (name == "save_note" and not result.isError)
 
                 # OBSERVE: hand the tool result back to the LLM.
-                print(f"          Observation: {observation[:120].replace(chr(10), ' ')}...\n")
+                yield {"type": "observation", "text": observation}
                 messages.append({"role": "user", "content": f"Observation:\n{observation}"})
 
-            print("Stopped: reached the step limit without a final answer.")
+            yield {"type": "error", "text": "Reached the step limit without a final answer."}
+
+
+async def run_cli(question: str) -> None:
+    async for ev in run_agent(question):
+        kind = ev["type"]
+        if kind == "tools":
+            print(f"Connected to MCP server. Tools: {', '.join(ev['tools'])}\n")
+        elif kind == "thought":
+            print(f"[Step {ev['step']}] Thought: {ev['text']}")
+        elif kind == "action":
+            print(f"          Action: {ev['name']}({json.dumps(ev['args'])[:100]})")
+        elif kind == "observation":
+            print(f"          Observation: {ev['text'][:120].replace(chr(10), ' ')}...\n")
+        elif kind == "answer":
+            print("\n=== Answer ===\n" + ev["text"] + "\n\n=== Sources ===")
+            for url in ev["sources"]:
+                print(f"- {url}")
+        else:
+            print(ev["text"])
 
 
 def main():
     question = " ".join(sys.argv[1:]).strip() or input("Research question: ").strip()
     if not question:
         sys.exit("Please provide a research question.")
-    asyncio.run(run_agent(question))
+    asyncio.run(run_cli(question))
 
 
 if __name__ == "__main__":

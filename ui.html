@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Research Assistant (MCP)</title>
+<style>
+*{box-sizing:border-box}body{font:15px/1.5 system-ui,sans-serif;margin:0;background:#f6f7f9;color:#1c2330}
+main{max-width:860px;margin:0 auto;padding:28px 16px}h1{font-size:22px;margin:0 0 4px}.sub{color:#5b6573;margin-bottom:18px}
+form{display:flex;gap:8px}input{flex:1;padding:11px 12px;font-size:15px;border:1px solid #c5ccd6;border-radius:8px}
+button{padding:11px 18px;font-size:15px;border:0;border-radius:8px;background:#2f5be7;color:#fff;cursor:pointer}button:disabled{opacity:.5}
+.chips{margin:10px 0 18px;display:flex;gap:6px;flex-wrap:wrap}.chip{font-size:13px;padding:4px 10px;border:1px solid #c5ccd6;border-radius:99px;background:#fff;cursor:pointer;color:#1c2330}
+.card{background:#fff;border:1px solid #e1e5eb;border-radius:10px;padding:12px 14px;margin:8px 0}
+.label{font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:#5b6573;margin-bottom:3px}
+.tool{border-left:3px solid #2f5be7}.obs{border-left:3px solid #9aa4b2;white-space:pre-wrap;font-size:13px;max-height:140px;overflow:auto}
+.answer{border:2px solid #1f9d55}.err{border-left:3px solid #d33;color:#a11}code{background:#eef1f5;padding:1px 5px;border-radius:4px}
+a{color:#2f5be7;word-break:break-all}h2{font-size:15px;margin:26px 0 4px}details{margin:6px 0}pre{white-space:pre-wrap;margin:6px 0 0}
+</style></head><body><main>
+<h1>AI Research Assistant</h1>
+<div class="sub">MCP server (web_search, save_note, list_notes) + ReAct agent. Free, runs on a local open LLM.</div>
+<form id="f"><input id="q" placeholder="Ask a research question..." autofocus><button id="go">Research</button></form>
+<div class="chips" id="chips"></div>
+<div id="log"></div>
+<h2>Saved notes</h2><div id="notes" class="sub">None yet.</div>
+<script>
+const $=id=>document.getElementById(id), log=$('log');
+['What are the latest developments in small language models?','What is the Model Context Protocol?','Compare RAG and fine-tuning'].forEach(t=>{
+  const c=document.createElement('span');c.className='chip';c.textContent=t;c.onclick=()=>{$('q').value=t};$('chips').append(c)});
+function add(cls,label,html){const d=document.createElement('div');d.className='card '+cls;d.innerHTML=`<div class="label">${label}</div>${html}`;log.append(d);d.scrollIntoView({block:'nearest'});}
+const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+async function loadNotes(){const n=await (await fetch('/api/notes')).json();
+  $('notes').innerHTML=n.length?n.map(x=>`<details><summary>${esc(x.name)}</summary><pre>${esc(x.content)}</pre></details>`).join(''):'None yet.';}
+$('f').onsubmit=e=>{e.preventDefault();const q=$('q').value.trim();if(!q)return;
+  log.innerHTML='';$('go').disabled=true;$('go').textContent='Working...';
+  add('','Question',esc(q));
+  const es=new EventSource('/api/ask?q='+encodeURIComponent(q));
+  es.onmessage=m=>{const ev=JSON.parse(m.data);
+    if(ev.type==='tools')add('','Connected to MCP server','Tools: '+ev.tools.map(t=>`<code>${t}</code>`).join(' '));
+    else if(ev.type==='thought')add('',`Step ${ev.step} - thought`,esc(ev.text));
+    else if(ev.type==='action')add('tool','Tool call',`<code>${esc(ev.name)}</code> ${esc(JSON.stringify(ev.args))}`);
+    else if(ev.type==='observation')add('obs','Observation',esc(ev.text));
+    else if(ev.type==='answer')add('answer','Answer',`<div>${esc(ev.text)}</div><div class="label" style="margin-top:10px">Sources</div>`+ev.sources.map(s=>`<div><a href="${esc(s)}" target="_blank" rel="noopener">${esc(s)}</a></div>`).join(''));
+    else if(ev.type==='error')add('err','Error',esc(ev.text));
+    else if(ev.type==='done'){es.close();$('go').disabled=false;$('go').textContent='Research';loadNotes();}};
+  es.onerror=()=>{es.close();$('go').disabled=false;$('go').textContent='Research';};};
+loadNotes();
+</script></main></body></html>
