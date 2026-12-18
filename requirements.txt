@@ -1,5 +1,5 @@
 mcp>=1.2,<2
-groq
-google-generativeai
-duckduckgo-search
+groq  # optional, only for LLM_PROVIDER=groq
+google-generativeai  # optional, only for LLM_PROVIDER=gemini
+ddgs  # successor of duckduckgo-search
 python-dotenv

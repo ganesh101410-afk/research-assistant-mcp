@@ -17,7 +17,7 @@ import re
 from datetime import datetime
 from pathlib import Path
 
-from duckduckgo_search import DDGS
+from ddgs import DDGS  # successor of the `duckduckgo-search` package
 from mcp.server.fastmcp import FastMCP
 
 # Notes live next to this file, no matter where the server is started from.
@@ -33,10 +33,18 @@ mcp = FastMCP("research-assistant")
 def web_search(query: str) -> str:
     """Search the web with DuckDuckGo and return the top results
     (title, URL and a short snippet for each)."""
-    try:
-        results = DDGS().text(query, max_results=5)
-    except Exception as exc:  # network issues, rate limits, ...
-        return f"Search failed: {exc}"
+    # Try backends in turn: some return redirect links or nothing at times.
+    results, error = [], None
+    for backend in ("yahoo", "auto"):
+        try:
+            results = DDGS().text(query, max_results=5, backend=backend)
+            results = [r for r in results if r["href"].startswith("http")]  # drop redirect stubs
+            if results:
+                break
+        except Exception as exc:  # network issues, rate limits, ...
+            error = exc
+    if not results and error:
+        return f"Search failed: {error}"
 
     if not results:
         return "No results found."

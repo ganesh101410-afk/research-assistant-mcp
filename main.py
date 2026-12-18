@@ -11,7 +11,7 @@ What happens when you run it:
 Usage:
     python main.py "What are the latest developments in small language models?"
 
-The LLM provider is chosen with LLM_PROVIDER in .env ("groq" or "gemini").
+The LLM provider is chosen with LLM_PROVIDER in .env ("ollama", "groq" or "gemini").
 """
 
 import asyncio
@@ -75,6 +75,35 @@ class GeminiLLM:
         return model.generate_content(history).text
 
 
+class OllamaLLM:
+    """Open-source models running locally via Ollama: no API key, no account, no cost.
+    Install from https://ollama.com, then run: ollama pull llama3.2"""
+
+    def __init__(self):
+        self.model = os.getenv("OLLAMA_MODEL", "llama3.2")
+        self.url = os.getenv("OLLAMA_HOST", "http://localhost:11434") + "/api/chat"
+
+    def complete(self, system: str, messages: list[dict]) -> str:
+        import httpx  # already installed as a dependency of mcp
+
+        try:
+            r = httpx.post(
+                self.url,
+                json={
+                    "model": self.model,
+                    "messages": [{"role": "system", "content": system}, *messages],
+                    "format": "json",  # force valid JSON replies
+                    "stream": False,
+                    "options": {"temperature": 0.2},
+                },
+                timeout=300,
+            )
+            r.raise_for_status()
+        except httpx.HTTPError as exc:
+            sys.exit(f"Could not reach Ollama ({exc}). Is it running? Try: ollama serve, and ollama pull {self.model}")
+        return r.json()["message"]["content"]
+
+
 def _require_key(name: str) -> str:
     key = os.getenv(name)
     if not key or key == "your_key_here":
@@ -83,13 +112,15 @@ def _require_key(name: str) -> str:
 
 
 def get_llm():
-    """Pick the provider from LLM_PROVIDER in .env (default: groq)."""
-    provider = os.getenv("LLM_PROVIDER", "groq").lower()
+    """Pick the provider from LLM_PROVIDER in .env (default: ollama, which needs no key)."""
+    provider = os.getenv("LLM_PROVIDER", "ollama").lower()
+    if provider == "ollama":
+        return OllamaLLM()
     if provider == "groq":
         return GroqLLM()
     if provider == "gemini":
         return GeminiLLM()
-    sys.exit(f"Unknown LLM_PROVIDER '{provider}'. Use 'groq' or 'gemini'.")
+    sys.exit(f"Unknown LLM_PROVIDER '{provider}'. Use 'ollama', 'groq' or 'gemini'.")
 
 
 # --------------------------------------------------------------------------
@@ -103,16 +134,19 @@ Available tools:
 On every turn reply with ONE JSON object and nothing else.
 
 To use a tool:
-{{"thought": "why you need it", "action": "<tool name>", "action_input": {{...arguments...}}}}
+{{"thought": "short reasoning", "action": "<tool name>", "action_input": {{...arguments...}}}}
 
-To finish:
-{{"thought": "why you are done", "final_answer": "<summary>", "sources": ["<url>", ...]}}
+To finish (only after saving a note):
+{{"thought": "short reasoning", "final_answer": "<3-6 sentence summary of the findings>", "sources": ["<url>", ...]}}
 
-Follow this workflow:
-1. Use web_search (once or twice, with different queries if needed).
-2. Use save_note to store the key findings as a short markdown note.
-3. Give your final_answer: a concise summary of what you found, using only
-   information from the search results, plus the source URLs.
+Workflow:
+1. Call web_search with a good query.
+2. Call save_note with a title and markdown bullet points of the key findings,
+   taken ONLY from the search results. Include the source URLs in the note.
+3. Give the final_answer: a real summary of the findings (never just "done"),
+   with the source URLs copied from the search results.
+
+Example: {{"thought": "I need sources", "action": "web_search", "action_input": {{"query": "topic"}}}}
 """
 
 

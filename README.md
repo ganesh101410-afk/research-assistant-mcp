@@ -6,7 +6,7 @@ A small, beginner-friendly project that shows how the **Model Context Protocol (
 
 1. **MCP tool exposure** – `mcp_server.py` turns three plain Python functions into MCP tools using the official `mcp` SDK.
 2. **Agent orchestration** – `main.py` connects as an MCP client, discovers the tools at runtime, and runs a ReAct (Reason → Act → Observe) loop where the LLM decides which tool to call next.
-3. **Provider-agnostic LLM layer** – switch between Groq and Gemini by changing one variable.
+3. **Provider-agnostic LLM layer** – switch between Ollama, Groq and Gemini by changing one variable.
 
 | Tool | What it does |
 |------|--------------|
@@ -16,9 +16,10 @@ A small, beginner-friendly project that shows how the **Model Context Protocol (
 
 ## 100% free
 
-- **Groq** (default, `llama-3.3-70b-versatile`) – free tier, free signup at [console.groq.com](https://console.groq.com)
-- **Gemini** (fallback, `gemini-1.5-flash`) – free tier, free key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
-- **DuckDuckGo search** – no key at all
+- **Ollama** (default, `llama3.2`) – open-source models running locally. **No API key, no account, no cost.** Install from [ollama.com](https://ollama.com), then `ollama pull llama3.2`.
+- **Groq** (optional, `llama-3.3-70b-versatile`) – free tier, free signup at [console.groq.com](https://console.groq.com)
+- **Gemini** (optional, `gemini-1.5-flash`) – free tier, free key at [aistudio.google.com/apikey](https://aistudio.google.com/apikey)
+- **Web search** (`ddgs`, the maintained successor of `duckduckgo-search`) – no key at all
 
 No credit card is needed for any of them.
 
@@ -55,12 +56,13 @@ cp .env.example .env
 Then edit `.env`:
 
 ```
-LLM_PROVIDER=groq          # or gemini
+LLM_PROVIDER=ollama        # or groq / gemini
+OLLAMA_MODEL=llama3.2
 GROQ_API_KEY=your_key_here
 GEMINI_API_KEY=your_key_here
 ```
 
-> **You must add your own free Groq key** (or Gemini key if you set `LLM_PROVIDER=gemini`) to run this live. Keys are not included in the repo. Only the key for your chosen provider is required.
+> With the default `ollama` provider you need **no keys at all**: just have Ollama running with a model pulled. Groq/Gemini keys are only needed if you switch to those providers.
 
 ## Run
 
@@ -116,14 +118,14 @@ research-assistant-mcp/
 
 ## Testing status
 
-- Verified: the MCP server starts, the client discovers all 3 tools, and the full ReAct loop (real DuckDuckGo search, note saving, listing, final answer) runs end to end using a scripted stand-in for the LLM.
-- Not verified live: calls to Groq/Gemini, since no API key was available when this was built. Add your free key to try it.
+- Verified: the MCP server starts, the client discovers all 3 tools, and the full ReAct loop (real web search, note saving, final answer with sources) runs end to end.
+- Verified live with Ollama + `llama3.2` (no key). Groq and Gemini paths are untested because no keys were available; small local models give simpler answers than Groq's 70B.
 - `mcp` is pinned to `<2` because the 2.x SDK renamed `FastMCP`.
 
 ## Troubleshooting
 
 - `Missing GROQ_API_KEY` – create `.env` from `.env.example` and add your key.
 - `Search failed` / rate limit – DuckDuckGo throttles heavy use; wait a moment and retry.
-- `duckduckgo-search` prints a rename notice (the package is now `ddgs`) and may return noisy results; swapping to `ddgs` is a one-line import change.
+- `Could not reach Ollama` – start it with `ollama serve` and run `ollama pull llama3.2`.
 - `google-generativeai` and `gemini-1.5-flash` are older; if Google retires the model, change `MODEL` in `GeminiLLM` (e.g. to `gemini-2.0-flash`).
 - Free-tier model names and limits can change; edit the `MODEL` constant in `main.py` if a model is retired.
