@@ -46,7 +46,8 @@ question -> LLM thinks -> picks tool -> MCP runs it -> result fed back -> LLM th
 ## Setup
 
 ```bash
-git clone <this-repo> && cd research-assistant-mcp
+git clone https://github.com/ganesh101410-afk/research-assistant-mcp.git
+cd research-assistant-mcp
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
@@ -116,6 +117,7 @@ research-assistant-mcp/
 ├── main.py            # ReAct agent + MCP client, provider-switchable
 ├── ui.py / ui.html    # optional local web UI (streams the agent's steps)
 ├── requirements.txt
+├── LICENSE            # MIT
 ├── .env.example
 ├── .gitignore
 └── notes/.gitkeep     # saved notes land here
@@ -140,3 +142,7 @@ research-assistant-mcp/
 - `Could not reach Ollama` – start it with `ollama serve` and run `ollama pull llama3.2`.
 - `google-generativeai` and `gemini-1.5-flash` are older; if Google retires the model, change `MODEL` in `GeminiLLM` (e.g. to `gemini-2.0-flash`).
 - Free-tier model names and limits can change; edit the `MODEL` constant in `main.py` if a model is retired.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
